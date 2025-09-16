@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Lector de Excel con Búsqueda</title>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{
+      --bg: #f7f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted:#6b7280;
+      --primary:#3b82f6;
+      --primary-600:#2563eb;
+      --border:#e5e7eb;
+      --success:#16a34a;
+      --danger:#ef4444;
+      --shadow: 0 10px 25px rgba(0,0,0,.08);
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark){
+      :root{
+        --bg:#0b0d12;
+        --card:#055b8d;
+        --text:#e5e7eb;
+        --muted:#9ca3af;
+        --primary:#60a5fa;
+        --primary-600:#60a5fa;
+        --border:#1f2937;
+        --shadow: 0 10px 25px rgba(0,0,0,.45);
+      }
+    }
+
+    *{box-sizing:border-box}
+
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: var(--bg);
+      color: var(--text);
+      line-height:1.45;
+    }
+
+    .container{
+      max-width: 1100px;
+      margin: 48px auto;
+      padding: 0 20px;
+    }
+
+    header{
+      margin-bottom: 18px;
+    }
+
+    h1{
+      font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+      margin: 0 0 6px;
+      letter-spacing:.2px;
+    }
+    .sub{
+      color: var(--muted);
+      font-size: .95rem;
+    }
+
+    .card{
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .row{
+      display:grid;
+      gap:16px;
+    }
+    @media (min-width: 720px){
+      .row{ grid-template-columns: 1.2fr 2fr; align-items: start; }
+    }
+
+    /* Dropzone & file input */
+    .dropzone{
+      border: 2px dashed var(--border);
+      border-radius: calc(var(--radius) - 4px);
+      padding: 22px;
+      text-align:center;
+      transition: border-color .2s, background .2s;
+      background: transparent;
+    }
+    .dropzone.dragover{
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+    .dropzone h3{
+      margin: 0 0 8px;
+      font-size:1rem;
+    }
+    .dropzone p{
+      margin: 0;
+      color: var(--muted);
+      font-size:.92rem;
+    }
+    .file-trigger{
+      margin-top: 12px;
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:10px 14px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background: var(--card);
+      cursor:pointer;
+      transition: transform .05s ease, border-color .2s;
+      user-select:none;
+    }
+    .file-trigger:hover{ border-color: var(--primary); }
+    .file-trigger:active{ transform: scale(.98); }
+    input[type="file"]{ display:none; }
+
+    /* Search */
+    .toolbar{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .search{
+      position:relative;
+      flex:1 1 280px;
+    }
+    .search input{
+      width:100%;
+      padding:12px 40px 12px 38px;
+      border:1px solid var(--border);
+      border-radius:10px;
+     
+      color: var(--text);
+      outline:none;
+      transition:border-color .2s, box-shadow .2s;
+    }
+    .search input:focus{
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .search .icon{
+      position:absolute; left:12px; top:50%; transform:translateY(-50%);
+      pointer-events:none; opacity:.7;
+    }
+    .btn{
+      border:1px solid var(--border);
+      background: #16a34a;
+      color: var(--text);
+      padding:10px 14px;
+      border-radius:10px;
+      font-weight: 700;
+      cursor:pointer;
+      transition: border-color .2s, transform .05s ease, background .2s;
+    }
+    .btn:hover{ border-color: var(--primary); }
+    .btn:active{ transform: scale(.98); }
+    .btn-primary{
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+    .btn-primary:hover{ background: var(--primary-600); }
+
+    .meta{
+      margin-left:auto;
+      color: var(--muted);
+      font-size:.92rem;
+    }
+
+    /* Table wrapper for responsiveness */
+    .table-wrap{
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      overflow:auto;
+      max-height: 65vh;
+      border-radius: 0 0 var(--radius) var(--radius);
+    }
+
+    table{
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      min-width: 700px;
+    }
+    thead th{
+      position: sticky;
+      top: 0;
+      background: var(--card);
+      z-index: 1;
+      text-align:left;
+      font-weight:600;
+      color: var(--muted);
+      font-size:.9rem;
+      border-bottom:1px solid var(--border);
+      padding:12px 10px;
+    }
+    tbody td{
+      border-bottom:1px solid var(--border);
+      padding:12px 10px;
+      vertical-align: top;
+      max-width: 420px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    tbody tr:nth-child(odd){ background: color-mix(in srgb, var(--border) 22%, transparent); }
+    tbody tr:hover{ background: color-mix(in srgb, var(--primary) 10%, transparent); }
+    tbody tr.hidden{ display:none; }
+
+    .empty{
+      text-align:center;
+      color: var(--muted);
+      padding: 28px 12px 36px;
+      font-size:.98rem;
+    }
+
+    /* Small helper badges */
+    .badge{
+      display:inline-block;
+      font-size:.78rem;
+      color: white;
+      background: var(--success);
+      padding:4px 8px;
+      border-radius: 999px;
+    }
+    .badge-danger{ background: var(--danger); }
+
+    /* Footer note */
+    .note{
+      margin-top: 18px;
+      color: var(--muted);
+      font-size:.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Lector de Excel con Búsqueda</h1>
+      <div class="sub">Carga un archivo <strong>.xlsx</strong> o <strong>.xls</strong>, o arrástralo a la zona. Filtra en tiempo real con el buscador.</div>
+    </header>
+
+    <div class="card">
+      <div class="row" style="padding:18px;">
+        <!-- Dropzone / File -->
+        <section>
+          <div id="dropzone" class="dropzone" aria-label="Zona para arrastrar y soltar">
+            <h3>Arrastra y suelta tu Excel aquí</h3>
+            <p>o</p>
+            <label class="file-trigger" for="excelFile" role="button" aria-label="Seleccionar archivo">
+              <!-- paperclip -->
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M21.44 11.05L12.49 20a6 6 0 11-8.49-8.49l9.19-9.19a4 4 0 115.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.14-8.14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Elegir archivo
+            </label>
+            <input type="file" id="excelFile" accept=".xlsx, .xls" />
+          </div>
+          <p class="note" id="fileInfo"></p>
+        </section>
+
+        <!-- Tools -->
+        <section class="toolbar" aria-label="Herramientas de búsqueda">
+          <div class="search" role="search">
+            <span class="icon" aria-hidden="true">
+              <!-- search icon -->
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <input type="text" id="searchInput" placeholder="Buscar en todas las columnas..." aria-label="Buscar"/>
+          </div>
+          <button class="btn" id="clearSearch" type="button" title="Limpiar búsqueda">Limpiar</button>
+          <span class="meta" id="rowCount" aria-live="polite"></span>
+        </section>
+      </div>
+
+      <div class="table-wrap">
+        <table id="dataTable" aria-live="polite"></table>
+        <div id="emptyState" class="empty">Aún no has cargado datos.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput   = document.getElementById('excelFile');
+    const searchInput = document.getElementById('searchInput');
+    const dataTable   = document.getElementById('dataTable');
+    const emptyState  = document.getElementById('emptyState');
+    const rowCount    = document.getElementById('rowCount');
+    const fileInfo    = document.getElementById('fileInfo');
+    const clearBtn    = document.getElementById('clearSearch');
+    const dropzone    = document.getElementById('dropzone');
+
+    let dataRows = [];
+    let headers  = [];
+
+    function humanFileSize(bytes){
+      const thresh = 1000;
+      if (Math.abs(bytes) < thresh) return bytes + ' B';
+      const units = ['kB','MB','GB','TB'];
+      let u = -1;
+      do { bytes /= thresh; ++u; } while (Math.abs(bytes) >= thresh && u < units.length - 1);
+      return bytes.toFixed(1)+' '+units[u];
+    }
+
+    function updateCounter(){
+      const visible = dataTable.querySelectorAll('tbody tr:not(.hidden)').length;
+      const total   = dataRows.length;
+      rowCount.innerHTML = total
+        ? `<span class="badge">${visible}</span> / ${total} filas`
+        : '';
+    }
+
+    function showEmpty(state, msg){
+      emptyState.style.display = state ? 'block' : 'none';
+      if (msg) emptyState.textContent = msg;
+    }
+
+    function renderTable(hdrs, rows){
+      if (!hdrs || !rows) return;
+
+      let html = '<thead><tr>';
+      hdrs.forEach(h => html += `<th>${h ?? ''}</th>`);
+      html += '</tr></thead><tbody>';
+
+      rows.forEach(row => {
+        html += '<tr>';
+        hdrs.forEach((_, i) => {
+          const cell = row[i] ?? '';
+          html += `<td title="${String(cell).replace(/"/g,'&quot;')}">${cell}</td>`;
+        });
+        html += '</tr>';
+      });
+
+      html += '</tbody>';
+      dataTable.innerHTML = html;
+
+      showEmpty(false);
+      updateCounter();
+    }
+
+    function handleFile(file){
+      if(!file) return;
+      fileInfo.textContent = `Archivo: ${file.name} · ${humanFileSize(file.size)}`;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try{
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+          if (!json.length){
+            showEmpty(true, 'La hoja está vacía.');
+            dataTable.innerHTML = '';
+            rowCount.textContent = '';
+            return;
+          }
+
+          headers  = json[0];
+          dataRows = json.slice(1);
+          renderTable(headers, dataRows);
+          searchInput.focus({preventScroll:true});
+        }catch(err){
+          console.error(err);
+          showEmpty(true, 'No se pudo leer el archivo. Verifica el formato.');
+          dataTable.innerHTML = '';
+          rowCount.textContent = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // File by click
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    // Drag & drop
+    ;['dragenter','dragover'].forEach(evt =>
+      dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); e.stopPropagation(); dropzone.classList.add('dragover'); })
+    );
+    ;['dragleave','drop'].forEach(evt =>
+      dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); e.stopPropagation(); dropzone.classList.remove('dragover'); })
+    );
+    dropzone.addEventListener('drop', (e)=>{
+      const file = e.dataTransfer.files?.[0];
+      if(file) handleFile(file);
+    });
+
+    // Search with small debounce
+    let t;
+    searchInput.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(()=>{
+        const q = this.value.trim().toLowerCase();
+        const rows = dataTable.querySelectorAll('tbody tr');
+        if (!rows.length){ showEmpty(true, 'Aún no has cargado datos.'); rowCount.textContent=''; return; }
+
+        if (!q){
+          rows.forEach(r => r.classList.remove('hidden'));
+          updateCounter();
+          return;
+        }
+
+        rows.forEach(row => {
+          const rowText = row.textContent.toLowerCase();
+          row.classList.toggle('hidden', !rowText.includes(q));
+        });
+        updateCounter();
+      }, 120);
+    });
+
+    clearBtn.addEventListener('click', ()=>{
+      if (!searchInput.value) return;
+      searchInput.value = '';
+      const rows = dataTable.querySelectorAll('tbody tr');
+      rows.forEach(r => r.classList.remove('hidden'));
+      updateCounter();
+      searchInput.focus();
+    });
+
+    // Inicial
+    showEmpty(true, 'Aún no has cargado datos.');
+  </script>
+</body>
+</html>
